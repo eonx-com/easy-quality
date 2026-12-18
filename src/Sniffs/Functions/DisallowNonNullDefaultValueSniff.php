@@ -37,7 +37,7 @@ final class DisallowNonNullDefaultValueSniff implements Sniff
 
             $phpcsFile->fixer->beginChangeset();
 
-            if (isset($parameter['default']) === false && $parameter['nullable_type']) {
+            if (isset($parameter['default']) === false) {
                 $fix = $phpcsFile->addFixableError(
                     'The default value should be `null`',
                     (int) $parameter['content'],

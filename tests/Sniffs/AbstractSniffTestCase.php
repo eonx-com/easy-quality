@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace EonX\EasyQuality\Tests\Sniffs;
 
-use Nette\Utils\FileSystem;
-use Nette\Utils\Strings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symplify\EasyCodingStandard\FixerRunner\Application\FixerFileProcessor;
 use Symplify\EasyCodingStandard\Parallel\ValueObject\Bridge;
@@ -118,14 +116,23 @@ abstract class AbstractSniffTestCase extends AbstractCheckerTestCase
      */
     private function arrangeInputFile(string $filePath): array
     {
-        $contents = Strings::split(FileSystem::read($filePath), self::SPLIT_LINE_REGEX);
-        /** @var string $inputContents */
+        $contents = \preg_split(self::SPLIT_LINE_REGEX, $this->readFile($filePath));
+        if ($contents === false) {
+            self::fail(\sprintf('Cannot split the fixture file "%s".', $filePath));
+        }
+
         $inputContents = $contents[0];
-        /** @var string $expectedContents */
         $expectedContents = $contents[1] ?? $inputContents;
 
-        $inputFilePath = \sys_get_temp_dir() . '/ecs_tests/' . \md5($inputContents) . '.php';
-        FileSystem::write($inputFilePath, $inputContents);
+        $inputDirectory = \sys_get_temp_dir() . '/ecs_tests';
+        if (\is_dir($inputDirectory) === false && \mkdir($inputDirectory, 0777, true) === false) {
+            self::fail(\sprintf('Cannot create the directory "%s".', $inputDirectory));
+        }
+
+        $inputFilePath = $inputDirectory . '/' . \md5($inputContents) . '.php';
+        if (\file_put_contents($inputFilePath, $inputContents) === false) {
+            self::fail(\sprintf('Cannot write the file "%s".', $inputFilePath));
+        }
 
         return [$inputFilePath, $expectedContents];
     }
@@ -136,7 +143,9 @@ abstract class AbstractSniffTestCase extends AbstractCheckerTestCase
     private function processInputFile(string $inputFilePath): array
     {
         if ($this->fixerFileProcessor->getCheckers() !== []) {
-            return [$this->fixerFileProcessor->processFileToString($inputFilePath), []];
+            $this->fixerFileProcessor->processFile($inputFilePath, new Configuration(isFixer: true));
+
+            return [$this->readFile($inputFilePath), []];
         }
 
         if ($this->sniffFileProcessor->getCheckers() !== []) {
@@ -145,9 +154,19 @@ abstract class AbstractSniffTestCase extends AbstractCheckerTestCase
                 new Configuration(isFixer: true),
             );
 
-            return [FileSystem::read($inputFilePath), $sniffFileProcessorResult];
+            return [$this->readFile($inputFilePath), $sniffFileProcessorResult];
         }
 
         self::fail('No fixers nor sniffers were found. Register them in your config.');
+    }
+
+    private function readFile(string $filePath): string
+    {
+        $contents = \file_get_contents($filePath);
+        if ($contents === false) {
+            self::fail(\sprintf('Cannot read the file "%s".', $filePath));
+        }
+
+        return $contents;
     }
 }
